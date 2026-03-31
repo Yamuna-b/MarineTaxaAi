@@ -1,27 +1,26 @@
-# Core ML and Deep Learning
-torch>=2.0.0
-transformers>=4.30.0
+# Core dependencies for API
+fastapi
+uvicorn
+pydantic>=2.0.0
+
+# Core ML
 numpy>=1.21.0
 scikit-learn>=1.3.0
+pandas>=2.0.0
 
 # DNA/Genomics specific
 biopython>=1.81
 
-# Visualization and Analysis
-matplotlib>=3.7.0
-seaborn>=0.12.0
-plotly>=5.15.0
-umap-learn>=0.5.3
-hdbscan>=0.8.28
-
-# Web Dashboard
-streamlit>=1.25.0
-pandas>=2.0.0
-fastapi
-uvicorn
-# Progress tracking and utilities
+# Light utilities
 tqdm>=4.65.0
 
-# Optional: For better performance
-# accelerate>=0.20.0  # For model acceleration
-# bitsandbytes>=0.39.0  # For quantization (optional)
+# Optional: Heavy dependencies for local development/dashboards
+# Uncomment these locally, but kept commented for Vercel serverless deployments
+# torch>=2.0.0
+# transformers>=4.30.0
+# matplotlib>=3.7.0
+# seaborn>=0.12.0
+# plotly>=5.15.0
+# umap-learn>=0.5.3
+# hdbscan>=0.8.28
+# streamlit>=1.25.0
