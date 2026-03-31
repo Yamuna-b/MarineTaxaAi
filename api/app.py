@@ -2,10 +2,18 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from pathlib import Path
 from functools import lru_cache
+import sys
+import os
+
+# Add parent directory to path for imports
+sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 try:
     from scripts.ai_edna_pipeline import clean_sequence, KnownSpeciesClassifier
+    PIPELINE_AVAILABLE = True
 except Exception as e:
+    print(f"Warning: Pipeline not available: {e}")
+    PIPELINE_AVAILABLE = False
     clean_sequence = None
     KnownSpeciesClassifier = None
 
