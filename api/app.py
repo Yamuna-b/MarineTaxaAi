@@ -9,7 +9,13 @@ except Exception as e:
     clean_sequence = None
     KnownSpeciesClassifier = None
 
-app = FastAPI(title="MarineTaxaAi API", version="1.0")
+app = FastAPI(
+    title="MarineTaxaAi API",
+    version="1.0",
+    description="AI-Driven Deep-Sea eDNA Species Classification System",
+    docs_url="/docs",
+    openapi_url="/openapi.json"
+)
 
 MODEL_PATH = Path(__file__).resolve().parents[1] / "models" / "edna_model.pkl"
 
@@ -24,6 +30,21 @@ class PredictResponse(BaseModel):
     decision: str
     novelty_score: float
     is_novel: bool
+
+
+@app.get("/")
+async def root():
+    return {
+        "service": "MarineTaxaAi API",
+        "version": "1.0",
+        "status": "running",
+        "endpoints": {
+            "health": "/health",
+            "predict": "/predict",
+            "docs": "/docs",
+            "openapi": "/openapi.json"
+        }
+    }
 
 
 @app.get("/health")
