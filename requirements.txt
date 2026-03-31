@@ -17,7 +17,8 @@ hdbscan>=0.8.28
 # Web Dashboard
 streamlit>=1.25.0
 pandas>=2.0.0
-
+fastapi
+uvicorn
 # Progress tracking and utilities
 tqdm>=4.65.0
 
