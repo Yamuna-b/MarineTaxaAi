@@ -2,7 +2,7 @@
 
 ## Overview
 
-Marine Taxa AI is a **placement‑project‑ready** solution that provides an end‑to‑end pipeline for environmental DNA (eDNA) analysis. It combines state‑of‑the‑art machine‑learning models with interactive Streamlit dashboards to detect both **known** and **novel** marine species from raw DNA sequencing data. The system is designed for easy deployment, reproducibility, and extensibility, making it an ideal showcase for data‑science and bioinformatics roles.
+Marine Taxa AI is a solution that provides an end‑to‑end pipeline for environmental DNA (eDNA) analysis. It combines state‑of‑the‑art machine‑learning models with interactive Streamlit dashboards to detect both **known** and **novel** marine species from raw DNA sequencing data. The system is designed for easy deployment, reproducibility, and extensibility, making it an ideal showcase for data‑science and bioinformatics roles.
 
 ## Workflow
 
