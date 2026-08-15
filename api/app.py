@@ -1,9 +1,13 @@
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from pathlib import Path
 from functools import lru_cache
+from dotenv import load_dotenv
 import sys
 import os
+
+load_dotenv()
 
 # Add parent directory to path for imports
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
@@ -17,12 +21,31 @@ except Exception as e:
     clean_sequence = None
     KnownSpeciesClassifier = None
 
+APP_NAME = os.getenv("APP_NAME", "MarineTaxaAi")
+APP_ENV = os.getenv("APP_ENV", "development")
+FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000")
+BACKEND_URL = os.getenv("BACKEND_URL", "http://localhost:8000")
+DATABASE_URL = os.getenv("DATABASE_URL", "")
+CORS_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv("CORS_ORIGINS", f"{FRONTEND_URL},{BACKEND_URL},http://localhost:3000,http://localhost:8000").split(",")
+    if origin.strip()
+]
+
 app = FastAPI(
-    title="MarineTaxaAi API",
+    title=APP_NAME,
     version="1.0",
     description="AI-Driven Deep-Sea eDNA Species Classification System",
     docs_url="/docs",
     openapi_url="/openapi.json"
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"] if not CORS_ORIGINS else CORS_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 MODEL_PATH = Path(__file__).resolve().parents[1] / "models" / "edna_model.pkl"
@@ -43,21 +66,37 @@ class PredictResponse(BaseModel):
 @app.get("/")
 async def root():
     return {
-        "service": "MarineTaxaAi API",
+        "service": APP_NAME,
         "version": "1.0",
         "status": "running",
+        "environment": APP_ENV,
+        "database_configured": bool(DATABASE_URL),
+        "frontend_url": FRONTEND_URL,
+        "backend_url": BACKEND_URL,
         "endpoints": {
             "health": "/health",
             "predict": "/predict",
+            "config": "/config",
             "docs": "/docs",
             "openapi": "/openapi.json"
         }
     }
 
 
+@app.get("/config")
+async def runtime_config():
+    return {
+        "app_name": APP_NAME,
+        "environment": APP_ENV,
+        "frontend_url": FRONTEND_URL,
+        "backend_url": BACKEND_URL,
+        "database_url_configured": bool(DATABASE_URL),
+    }
+
+
 @app.get("/health")
 async def health_check():
-    return {"status": "ok", "service": "MarineTaxaAi API"}
+    return {"status": "ok", "service": APP_NAME, "environment": APP_ENV}
 
 
 @lru_cache(maxsize=1)
@@ -116,3 +155,14 @@ async def predict_sequence(payload: PredictRequest):
         )
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(
+        "api.app:app",
+        host="0.0.0.0",
+        port=int(os.getenv("PORT", "8080")),
+        reload=False,
+    )

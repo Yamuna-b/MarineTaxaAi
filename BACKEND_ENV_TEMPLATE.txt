@@ -1,0 +1,50 @@
+# Backend Environment Variables Template
+
+Copy this and paste into Catalyst Serverless Project → Settings → Environment Variables
+
+```env
+# ======================
+# App Configuration
+# ======================
+APP_NAME=MarineTaxaAi
+APP_ENV=production
+PORT=8080
+
+# ======================
+# ML Model Configuration
+# ======================
+CONFIDENCE_THRESHOLD=0.7
+
+# ======================
+# Frontend & Backend URLs
+# (Update after deployment)
+# ======================
+FRONTEND_URL=https://your-frontend-domain.com
+BACKEND_URL=https://your-backend-domain.com
+
+# ======================
+# CORS Configuration
+# ======================
+CORS_ORIGINS=https://your-frontend-domain.com
+
+# ======================
+# Database Connection
+# (Replace with your actual database URL)
+# ======================
+DATABASE_URL=postgresql://user:password@host:port/dbname
+```
+
+## How to use:
+
+1. In Catalyst Console, open your Backend Project
+2. Go to Settings → Environment Variables
+3. Click "Add Variable" for each line above
+4. Enter the key and value exactly as shown
+5. For `FRONTEND_URL`, `BACKEND_URL`, and `DATABASE_URL`, replace placeholders with real values
+6. Save and redeploy
+
+## Placeholder replacements:
+
+- `your-frontend-domain.com` → e.g., `marineta-frontend.catalystapp.com`
+- `your-backend-domain.com` → e.g., `marineta-backend.catalystapp.com`
+- `user:password@host:port/dbname` → Your actual PostgreSQL connection string
