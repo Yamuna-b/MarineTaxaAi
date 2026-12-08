@@ -2,6 +2,10 @@
 *.fastq
 *.npy
 venv/
+.venv/
+.env
+dist/
 data/
 results/
 __pycache__/
+.pytest_cache/

@@ -1,0 +1,10 @@
+FROM python:3.12-slim
+WORKDIR /app
+COPY api/requirements.txt requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
+COPY api/app.py api/app.py
+COPY scripts/ai_edna_pipeline.py scripts/ai_edna_pipeline.py
+COPY models/edna_model.pkl models/edna_model.pkl
+ENV PORT=8080
+EXPOSE 8080
+CMD ["python", "-m", "api.app"]

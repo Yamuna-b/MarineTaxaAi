@@ -1,6 +1,7 @@
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+import logging
 from pathlib import Path
 from functools import lru_cache
 from dotenv import load_dotenv
@@ -52,7 +53,7 @@ MODEL_PATH = Path(__file__).resolve().parents[1] / "models" / "edna_model.pkl"
 
 class PredictRequest(BaseModel):
     sequence: str
-    confidence_threshold: float = 0.7
+    confidence_threshold: float = Field(default=0.7, ge=0.0, le=1.0)
 
 
 class PredictResponse(BaseModel):
@@ -108,8 +109,16 @@ def get_classifier():
             classifier = KnownSpeciesClassifier.load_from_pickle(str(MODEL_PATH))
             return classifier
         except Exception:
+            logging.exception("Failed to load classification model at %s", MODEL_PATH)
             return None
     return None
+
+
+@app.get("/ready")
+async def readiness_check():
+    if get_classifier() is None:
+        raise HTTPException(status_code=503, detail="Classification model unavailable")
+    return {"status": "ready", "service": APP_NAME}
 
 
 @app.post("/predict", response_model=PredictResponse)
@@ -127,21 +136,14 @@ async def predict_sequence(payload: PredictRequest):
 
     classifier = get_classifier()
     if classifier is None:
-        # fallback response with predicted unknown
-        return PredictResponse(
-            predicted_species="Unknown_species",
-            confidence=0.0,
-            decision="Unknown",
-            novelty_score=1.0,
-            is_novel=True,
-        )
+        raise HTTPException(status_code=503, detail="Classification model unavailable")
 
     try:
         result = classifier.predict([cleaned])
         labels = result.get("labels", ["Unknown_species"])
         confidence_scores = result.get("confidence", [0.0])
-        confidence = float(confidence_scores[0]) if confidence_scores else 0.0
-        predicted = labels[0] if labels else "Unknown_species"
+        confidence = float(confidence_scores[0]) if len(confidence_scores) else 0.0
+        predicted = str(labels[0]) if len(labels) else "Unknown_species"
         decision = predicted if confidence >= payload.confidence_threshold else "Unknown"
         is_novel = confidence < payload.confidence_threshold
         novelty_score = 1.0 - confidence if is_novel else confidence
@@ -163,6 +165,6 @@ if __name__ == "__main__":
     uvicorn.run(
         "api.app:app",
         host="0.0.0.0",
-        port=int(os.getenv("PORT", "8080")),
+        port=int(os.getenv("X_ZOHO_CATALYST_LISTEN_PORT", os.getenv("PORT", "8080"))),
         reload=False,
     )

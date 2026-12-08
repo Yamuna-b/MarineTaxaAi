@@ -1,206 +1,275 @@
-# Marine Taxa AI – AI‑Driven eDNA Species Classification System
+# MarineTaxaAi
 
-## Overview
+An end-to-end environmental DNA (eDNA) species classification, novelty detection, and model explainability system built with **Python**, **scikit-learn**, **pandas**, **FastAPI**, **Streamlit**, **Pytest**, **Docker**, and **GitHub Actions**.
 
-Marine Taxa AI is a solution that provides an end‑to‑end pipeline for environmental DNA (eDNA) analysis. It combines state‑of‑the‑art machine‑learning models with interactive Streamlit dashboards to detect both **known** and **novel** marine species from raw DNA sequencing data. The system is designed for easy deployment, reproducibility, and extensibility, making it an ideal showcase for data‑science and bioinformatics roles.
+MarineTaxaAi classifies known marine and aquatic taxa from raw nucleotide sequences (`A/T/C/G`), flags low-confidence reads as candidate novel sequences, groups uncharacterized reads using unsupervised dimensionality reduction and density-based clustering, and surfaces both local and global model explanations alongside biodiversity metrics.
 
-## Workflow
+---
 
-1. **Data Preparation**
-   - **Input:**
-     - Labeled DNA sequences in CSV format (`labeled_sequences.csv`).
-     - Raw sequencing reads in FASTQ format.
-   - **Pre‑processing:** Quality filtering, length trimming, and removal of adapters.
+## Key Capabilities
 
-2. **Feature Extraction**
-   - **K‑mer Counting:** Converts sequences into k‑mer frequency vectors (default `k=6`).
-   - **Additional Features:** GC‑content, base‑composition, and optional physicochemical descriptors.
+- **eDNA Preprocessing & Feature Engineering:** Sanitizes raw sequences (`A/T/C/G`), parses `FASTQ` / `FASTA` (including `.gz` archives) via Biopython, and encodes reads into normalized `k`-mer frequency vectors (`k=8`, `65,536` features for the trained classifier).
+- **Supervised Taxonomic Classification:** Classifies reads using a trained `scikit-learn` `RandomForestClassifier` ([models/edna_model.pkl](models/edna_model.pkl)) across 12 reference species, applying a configurable probability threshold (default `0.70`) to separate confident matches from `Unknown` / candidate novel reads.
+- **Model Evaluation & Explainability:**
+  - **Local (Per-Sequence) Attribution:** Displays top candidate class probabilities, confidence margin between the #1 and #2 predicted taxa, an interpretation summary, and the top contributing `8`-mer motifs actually present in the query read.
+  - **Global Interpretability:** Extracts global Random Forest Gini feature importances (`feature_importances_`) across `8`-mer motifs with GC-ratio metadata.
+  - **Cross-Validated Performance:** Computes stratified `K`-fold CV accuracy, macro F1, weighted F1, per-class precision/recall/F1 tables, an out-of-fold confusion matrix, and an automated confusion-matrix interpretation highlighting strongest taxa and frequent misclassifications.
+- **Unsupervised Novelty Clustering & Biodiversity:** Projects sequence `k`-mer vectors into 2D cosine space with **UMAP**, clusters reads using **HDBSCAN** (with `DBSCAN` fallback) + outlier/k-NN novelty scoring, and computes Species Richness, Shannon Diversity ($H'$), Simpson Diversity ($1-D$), and Evenness.
+- **Dual Interfaces:** Interactive **Streamlit Dashboard** ([app.py](app.py)) with User/Research modes for single-sequence & batch eDNA exploration, alongside a lightweight **FastAPI REST Service** ([api/app.py](api/app.py)) and CLI scripts for programmatic inference, evaluation, and explainability.
 
-3. **Model Training**
-   - **Algorithm:** Random Forest Classifier (scikit‑learn) trained on k‑mer features.
-   - **Label Encoding:** Species names are transformed into numeric labels.
-   - **Output:** Serialized model saved as `models/edna_model.pkl`.
+---
 
-4. **Prediction & Novelty Detection**
-   - **Known Species Prediction:** Returns the most probable species and a confidence score.
-   - **Thresholding:** Sequences with confidence < `0.6` (default) are marked **"Unknown"**.
-   - **Novel Species Discovery:** Unassigned sequences are clustered with DBSCAN; clusters are scored for novelty based on pairwise distances.
+## System Architecture & Diagrams
 
-5. **Biodiversity Metrics**
-   - Species richness, Shannon & Simpson diversity indices, and evenness calculations are generated automatically.
+### 1. High-Level System Overview
 
-6. **Visualization**
-   - Interactive dashboards (Streamlit) display:
-     - Species abundance bar plots.
-     - Confidence‑score histograms.
-     - GC‑content vs. novelty‑score scatter plots.
-     - Cluster‑size distributions.
+```mermaid
+flowchart LR
+    UI["Streamlit Workbench (app.py)"] --> CORE["Core ML Pipeline (scripts/ai_edna_pipeline.py)"]
+    API["FastAPI Service (api/app.py)"] --> CORE
+    CLI["CLI Scripts (train / predict_single / predict_fastq)"] --> CORE
 
-## File / Directory Structure
+    CORE --> MODEL["Trained Classifier (models/edna_model.pkl)"]
+    CORE --> DATA["Reference Corpus (models/labeled_sequences_no_unknown.csv)"]
+    CORE --> TAX["Taxonomy Map (species_taxonomy.csv)"]
 
-```
-MarineTaxaAI/
-├─ app.py                     # Legacy entry point (optional)
-├─ requirements.txt           # Python dependencies
-├─ runtime.txt                # Python runtime version (e.g., python-3.11)
-├─ netlify.toml               # Netlify deployment config (if used)
-├─ models/                    # Trained model files & label encoder
-│   └─ edna_model.pkl
-├─ data/                      # Raw FASTQ and CSV inputs
-│   ├─ raw_fastq/
-│   └─ labeled_sequences.csv
-├─ results/                   # Prediction outputs & metrics
-├─ scripts/                   # Core pipeline scripts
-│   ├─ train_known_classifier.py
-│   ├─ integrated_edna_dashboard.py
-│   ├─ predict_new.py
-│   └─ utils.py
-└─ README.md                  # This documentation
+    CI["GitHub Actions (.github/workflows/ci.yml)"] --> TEST["Pytest Suite (tests/)"]
+    CI --> DOCKER["Docker Builds (Dockerfile & Dockerfile.api)"]
 ```
 
-## Installation
+### 2. ML Training, Cross-Validation & Explainability Pipeline
+
+```mermaid
+flowchart TD
+    CSV["Labeled Dataset (sequence, species)"] --> CLEAN["clean_sequence() (A/T/C/G filter)"]
+    CLEAN --> KMERS["k-mer Frequency Vectorizer (k=8, 65,536 dims)"]
+
+    KMERS --> TRAIN["Train RandomForestClassifier + LabelEncoder"]
+    TRAIN --> PKL["Serialize Model (models/edna_model.pkl)"]
+    TRAIN --> GIMP["Global Gini Feature Importance (Top 8-mers)"]
+
+    KMERS --> FILTER["Filter Classes with >= cv_folds Samples"]
+    FILTER --> CV["Stratified K-Fold Cross-Validation"]
+    CV --> METRICS["Accuracy, Macro F1, Weighted F1, Per-Class Report"]
+    CV --> CM["Out-of-Fold Confusion Matrix + Automated Interpretation"]
+```
+
+### 3. Single-Sequence Inference & Local Explainability Flow
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant Client as Pipeline / CLI / API
+    participant Pipeline as KnownSpeciesClassifier
+    participant Tax as Taxonomy Lookup
+
+    User->>Client: Submit DNA sequence + confidence_threshold
+    Client->>Pipeline: clean_sequence() & kmer_frequency_vector(k=8)
+    Pipeline->>Pipeline: RandomForest predict_proba() over 12 taxa
+    Pipeline->>Pipeline: explain_sequence() -> margin (#1 vs #2) & active k-mer attributions
+    alt confidence >= threshold
+        Pipeline-->>Client: Known Species Match + confidence + top k-mers
+    else confidence < threshold
+        Pipeline-->>Client: Candidate Novel / Unknown + closest reference
+    end
+    Client->>Tax: Enrich predicted taxon (Domain -> Species)
+    Tax-->>User: Prediction, probability breakdown, k-mer attributions & lineage
+```
+
+### 4. Batch FASTQ Analysis, Novelty Clustering & Biodiversity Flow
+
+```mermaid
+flowchart TD
+    IN["FASTQ / FASTA Input"] --> PARSE["Biopython SeqIO Parse & Length Filter (>= 50 bp)"]
+    PARSE --> SUP["Supervised Classifier (edna_model.pkl, k=8)"]
+    PARSE --> UNSUP["Unsupervised Vectorizer (k-mer vectors)"]
+
+    SUP --> THRESH["Apply Confidence Threshold (Known vs Unknown)"]
+    THRESH --> ABUND["Species Abundance Counts & Relative Proportions"]
+    THRESH --> BIO["Biodiversity Indices (Richness, Shannon H', Simpson 1-D, Evenness)"]
+
+    UNSUP --> UMAP["UMAP 2D Projection (cosine metric)"]
+    UMAP --> CLUST["HDBSCAN Clustering (DBSCAN fallback)"]
+    CLUST --> NOV["Outlier / k-NN Novelty Scoring"]
+
+    ABUND --> OUT["Interactive Plots & CSV/JSON Exports"]
+    BIO --> OUT
+    NOV --> OUT
+```
+
+---
+
+## Tech Stack
+
+| Layer | Technologies |
+| :--- | :--- |
+| **Language & Runtime** | Python 3.12 |
+| **ML & Data Processing** | `scikit-learn==1.7.2`, `pandas`, `numpy`, `scipy` |
+| **Genomics & Clustering** | `biopython`, `umap-learn`, `hdbscan` |
+| **Interactive UI** | `streamlit`, `plotly` |
+| **REST API** | `fastapi`, `uvicorn`, `pydantic`, `python-dotenv` |
+| **Testing & CI/CD** | `pytest`, GitHub Actions (`.github/workflows/ci.yml`) |
+| **Containerization** | Docker (`Dockerfile`, `Dockerfile.api`) |
+
+---
+
+## Project Structure
+
+```text
+MarineTaxaAi/
+├── .github/
+│   └── workflows/ci.yml                  # CI pipeline: py_compile, pytest, Docker builds
+├── .streamlit/
+│   └── config.toml                       # Streamlit dark theme & upload settings
+├── api/
+│   ├── app.py                            # FastAPI service (/health, /ready, /predict, /docs)
+│   └── requirements.txt                  # Minimal API-only dependencies
+├── data/
+│   └── SRR12076396_1.fastq               # Sample marine FASTQ reads for quick testing
+├── models/
+│   ├── edna_model.pkl                    # Trained RandomForestClassifier (k=8, 12 taxa)
+│   ├── labeled_sequences.csv             # Full labeled corpus (254 sequences, 19 labels)
+│   └── labeled_sequences_no_unknown.csv  # Known-species corpus (171 sequences, 12 taxa)
+├── scripts/
+│   ├── ai_edna_pipeline.py               # Core preprocessing, training, evaluation & explainability
+│   ├── train_known_classifier.py         # CLI model training & stratified CV evaluation
+│   ├── predict_single.py                 # CLI single-sequence prediction with taxonomy
+│   ├── predict_fastq.py                  # CLI batch FASTQ analysis & JSON/CSV export
+│   └── pseudo_label_from_fastq.py        # High-confidence pseudo-labeling training helper
+├── tests/
+│   ├── test_api.py                       # FastAPI endpoint & validation tests (Pytest)
+│   └── test_pipeline.py                  # Pipeline, CV evaluation & explainability tests (Pytest)
+├── app.py                                # Streamlit workbench application
+├── species_taxonomy.csv                  # Taxonomic hierarchy table (Domain -> Species)
+├── Dockerfile                            # Container image for Streamlit workbench (port 8501)
+├── Dockerfile.api                        # Container image for FastAPI service (port 8080)
+├── DEPLOYMENT.md                         # Cloud & container deployment instructions
+└── requirements.txt                      # Full workbench & testing dependencies
+```
+
+---
+
+## Getting Started
+
+Requires **Python 3.12** (see [.python-version](.python-version)).
 
 ```bash
-# Clone the repository
-git clone https://github.com/yourusername/MarineTaxaAI.git
-cd MarineTaxaAI
+git clone https://github.com/Yamuna-b/MarineTaxaAi.git
+cd MarineTaxaAi
 
-# Create a virtual environment (Windows)
-python -m venv venv
-venv\Scripts\activate
+python -m venv .venv
+# Windows:
+.venv\Scripts\activate
+# macOS / Linux:
+# source .venv/bin/activate
 
-# Install dependencies
 pip install -r requirements.txt
 ```
 
-> **Note:** The project targets **Python 3.11** (see `runtime.txt`). Adjust the runtime if your environment differs.
+### 1. Launch the Streamlit Dashboard
 
-## Usage
+```bash
+streamlit run app.py
+```
 
-1. **Train the model** (run once or after adding new labeled data):
-   ```bash
-   python scripts/train_known_classifier.py
-   ```
-2. **Launch the interactive dashboard**:
-   ```bash
-   streamlit run scripts/integrated_edna_dashboard.py
-   ```
-   - Upload FASTQ files or paste individual sequences.
-   - Adjust k‑mer length and confidence thresholds in the sidebar.
-3. **Predict on a new FASTQ file via CLI** (optional):
-   ```bash
-   python scripts/predict_new.py --input path/to/sample.fastq
-   ```
-   - Outputs predictions to `results/`.
+Open `http://localhost:8501` in your browser to explore:
+- **Deep-Sea Analysis:** Single-sequence DNA classification, User/Research mode toggle, sample sequence presets, taxonomic lineage lookup, and batch FASTQ/FASTA upload with biodiversity metrics and UMAP/HDBSCAN plots.
+- **Novel Taxa Discovery & Bathymetry Explorer:** Clustering threshold controls, bathymetric sampling maps, and depth-profile charts.
+- **AI Pipeline, Database, Expert Review & Research Hub:** Workflow configuration, reference dataset explorer, and collaborative review views.
 
-## Configuration
+### 2. Run the FastAPI Inference Service
 
-- **`config.yaml`** (optional) – Override default parameters:
-  ```yaml
-  k_mer: 6
-  confidence_threshold: 0.6
-  dbscan_eps: 0.5
-  dbscan_min_samples: 5
-  ```
-- Version: **v1.0.0** (first stable release).
+```bash
+python -m uvicorn api.app:app --host 0.0.0.0 --port 8080
+```
 
-## References & Helpful Links
+Interactive Swagger docs are served at `http://localhost:8080/docs`.
 
-- Scikit‑learn documentation: https://scikit-learn.org/
-- Streamlit documentation: https://streamlit.io/
-- DBSCAN algorithm details: https://scikit-learn.org/stable/modules/generated/sklearn.cluster.DBSCAN.html
+**Endpoints:**
+- `GET /health` — Process liveness check.
+- `GET /ready` — Verifies the serialized model is loaded (`503` if unavailable).
+- `GET /config` — Active runtime configuration summary.
+- `POST /predict` — Classifies a DNA sequence with confidence thresholding.
+
+Example request:
+
+```bash
+curl -X POST http://localhost:8080/predict \
+  -H "Content-Type: application/json" \
+  -d '{"sequence":"GCTCCACGCCAGCGAGCCGGGCTTCTTACCCATTTAAAGTTTGAGAATAGGTTGAGATCGTTTCGGCCCCAAGACCTCTAATCATTCGCTTTACCGGATAAAACTGCGTGGCGGGGGTGCGTCGGGTCTGCGAGAGCGCCAGCTATCCTGA","confidence_threshold":0.7}'
+```
+
+### 3. CLI Training, Evaluation & Prediction
+
+**Train and evaluate with stratified cross-validation:**
+
+```bash
+python scripts/train_known_classifier.py \
+  --csv models/labeled_sequences_no_unknown.csv \
+  --k 8 \
+  --model rf \
+  --eval \
+  --cv 3
+```
+
+**Predict a single sequence with k-mer explainability:**
+
+```bash
+python scripts/predict_single.py \
+  --seq "GCTCCACGCCAGCGAGCCGGGCTTCTTACCCATTTAAAGTTTGAGAATAGGTTGAGATCGTTTCGGCCCCAAGACCTCTAATCATTCGCTTTACCGGATAAAACTGCGTGGCGGGGGTGCGTCGGGTCTGCGAGAGCGCCAGCTATCCTGA" \
+  --unknown_threshold 0.7 \
+  --explain
+```
+
+**Analyze a batch FASTQ file:**
+
+```bash
+python scripts/predict_fastq.py \
+  --fastq data/SRR12076396_1.fastq \
+  --limit 100 \
+  --out_csv results/predictions.csv \
+  --out_json results/predictions.json
+```
+
+---
+
+## Testing & Continuous Integration
+
+Run the full Pytest suite locally:
+
+```bash
+pytest -v
+```
+
+The test suite covers:
+- **API tests ([tests/test_api.py](tests/test_api.py)):** Real model readiness & prediction, `503` behavior when the model is unavailable, and input validation (`400` / `422`).
+- **Pipeline tests ([tests/test_pipeline.py](tests/test_pipeline.py)):** Sequence cleaning, `k`-mer frequency normalization, biodiversity indices, local & global Random Forest explainability, and stratified cross-validated evaluation.
+
+GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) automatically runs syntax checks (`py_compile`), `pytest -v`, and Docker image builds (`Dockerfile.api` and `Dockerfile`) on every push and pull request to `main`.
 
 ---
 
-For questions, contributions, or to report issues, please open an issue or a pull request on the GitHub repository.
+## Docker Usage
 
+**Run the Streamlit Workbench container:**
 
-## Overview
-This project provides an integrated pipeline for environmental DNA (eDNA) analysis, enabling both known and novel species detection from DNA sequence data. The system includes:
-- Training and prediction scripts
-- Streamlit dashboards for interactive analysis
-- Support for batch (FASTQ) and single-sequence classification
-- Biodiversity metrics and visualizations
+```bash
+docker build -t marinetaxa-app .
+docker run --rm -p 8501:8501 marinetaxa-app
+```
 
-## Workflow
+**Run the lightweight FastAPI container:**
 
-### 1. Data Preparation
-- **Input:** Labeled DNA sequences in CSV format (`labeled_sequences.csv`), and raw sequence data in FASTQ format.
-- **Preprocessing:** Sequences are cleaned and filtered for quality and length.
+```bash
+docker build -f Dockerfile.api -t marinetaxa-api .
+docker run --rm -p 8080:8080 marinetaxa-api
+```
 
-### 2. Feature Extraction
-- **K-mer Counting:** Sequences are converted into k-mer frequency vectors (default k=6 or 7).
-- **Additional Features:** GC content and base composition are also used.
-
-### 3. Model Training
-- **Algorithm:**
-	- **Random Forest Classifier** (scikit-learn): Trained on k-mer features to predict known species.
-	- **Label Encoding:** Species names are encoded for classification.
-- **Output:** Trained model is saved as `edna_model.pkl`.
-
-### 4. Prediction & Novelty Detection
-- **Known Species Prediction:**
-	- For each input sequence, the model predicts the most likely species and outputs a confidence score (probability).
-	- If the confidence is below a user-defined threshold, the sequence is labeled as "Unknown".
-- **Novel Species Discovery:**
-	- **DBSCAN Clustering:** Unassigned/unknown sequences are clustered in feature space to discover potential novel species groups.
-	- **Novelty Score:** Calculated using pairwise distances in feature space.
-
-### 5. Biodiversity Metrics
-- **Species Richness:** Number of unique species detected.
-- **Shannon Diversity Index:** Measures diversity considering both abundance and evenness.
-- **Simpson Diversity Index:** Probability that two individuals randomly selected belong to different species.
-- **Evenness:** How evenly individuals are distributed across species.
-
-### 6. Visualization
-- **Species Abundance Bar Plots**
-- **Confidence Score Histograms**
-- **GC Content vs. Novelty Score Scatter Plots**
-- **Cluster Size Distributions**
-
-## Main Scripts
-- `train_known_classifier.py`: Trains the Random Forest classifier on labeled data.
-- `interactive_species_classifier.py`: Streamlit app for interactive batch analysis and visualization.
-- `integrated_edna_dashboard.py`: Advanced dashboard with batch and single-sequence tabs, taxonomy enrichment, and more settings.
-- `ai_edna_pipeline.py`: Core pipeline functions for feature extraction, prediction, clustering, and metrics.
-
-## Algorithms Used
-- **Random Forest Classifier:** For supervised species prediction.
-- **DBSCAN:** For unsupervised clustering of novel/unknown sequences.
-- **LabelEncoder:** For encoding species labels.
-- **Pairwise Distances:** For novelty scoring.
-- **Biodiversity Indices:** Shannon, Simpson, and evenness calculations using pandas/numpy.
-
-## Usage
-1. **Install dependencies:**
-	 ```bash
-	 pip install -r requirements.txt
-	 ```
-2. **Train the model:**
-	 ```bash
-	 python scripts/train_known_classifier.py
-	 ```
-3. **Run the dashboard:**
-	 ```bash
-	 streamlit run scripts/integrated_edna_dashboard.py
-	 ```
-4. **Upload FASTQ or paste sequences in the dashboard to analyze.**
-
-## File Structure
-- `models/`: Trained model and labeled data
-- `data/`: Raw sequence data
-- `results/`: Output predictions and metrics
-- `scripts/`: All pipeline and dashboard scripts
-
-## Customization
-- **Thresholds and k-mer length** can be adjusted in the dashboard sidebar.
-- **Model and labeled data paths** are configurable.
-
-## References
-- scikit-learn documentation: https://scikit-learn.org/
-- Streamlit documentation: https://docs.streamlit.io/
-- DBSCAN clustering: https://scikit-learn.org/stable/modules/generated/sklearn.cluster.DBSCAN.html
+See [DEPLOYMENT.md](DEPLOYMENT.md) for hosting instructions (Streamlit Community Cloud, Docker hosts, and API-only setups).
 
 ---
-For questions or contributions, please open an issue or pull request.
-# AI_Driven_EDNA_Analysis
+
+## Data & Scope Notes
+
+- The checked-in reference dataset ([models/labeled_sequences_no_unknown.csv](models/labeled_sequences_no_unknown.csv)) contains 171 sequences across 12 known species (`scikit-learn==1.7.2`). Ultra-rare classes with fewer samples than the selected CV fold count (such as `Danio_rerio` with 2 rows and `Pseudomonas_aeruginosa` with 1 row in 3-fold CV) are automatically excluded from stratified fold scoring and reported transparently in evaluation outputs.
+- Confidence thresholding and UMAP/HDBSCAN outlier scores are intended as analytical triage signals for candidate novel taxa rather than standalone taxonomic confirmation.

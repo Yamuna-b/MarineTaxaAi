@@ -59,6 +59,7 @@ def main():
 	parser.add_argument("--model", default=os.path.join(os.path.dirname(__file__), "..", "models", "edna_model.pkl"), help="Path to trained classifier pickle")
 	parser.add_argument("--taxonomy", default=None, help="Optional taxonomy CSV to enrich result")
 	parser.add_argument("--unknown_threshold", type=float, default=0.7, help="Probability threshold to label decision as Unknown")
+	parser.add_argument("--explain", action="store_true", help="Print top candidate class probabilities and contributing k-mer attributions")
 	parser.add_argument("--out_json", default=None, help="Optional output JSON path")
 	args = parser.parse_args()
 
@@ -98,10 +99,30 @@ def main():
 
 	print(df.to_string(index=False))
 
+	explanation = cls.explain_sequence(seq, top_n=10, top_k_classes=5) if args.explain else None
+	if explanation is not None:
+		print(
+			f"\nMargin vs #2 ({explanation['second_best_species']}): "
+			f"+{explanation['confidence_margin']:.4f}"
+		)
+		print("\nTop class probabilities:")
+		print(pd.DataFrame(explanation["top_classes"]).to_string(index=False))
+		if not explanation["feature_contributions"].empty:
+			print("\nTop contributing k-mers in sequence:")
+			print(explanation["feature_contributions"].to_string(index=False))
+
 	if args.out_json:
 		os.makedirs(os.path.dirname(args.out_json), exist_ok=True)
+		record = df.to_dict(orient="records")[0]
+		if explanation is not None:
+			record["explainability"] = {
+				"second_best_species": explanation["second_best_species"],
+				"confidence_margin": explanation["confidence_margin"],
+				"top_classes": explanation["top_classes"],
+				"feature_contributions": explanation["feature_contributions"].to_dict(orient="records"),
+			}
 		with open(args.out_json, "w", encoding="utf-8") as f:
-			json.dump(df.to_dict(orient="records")[0], f, indent=2)
+			json.dump(record, f, indent=2)
 		print("Saved:", os.path.abspath(args.out_json))
 
 

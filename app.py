@@ -749,7 +749,7 @@ with _tab_overview:
 		]
 		
 		if not validated_df.empty:
-			fig_map = px.scatter_mapbox(
+			fig_map = px.scatter_map(
 				validated_df, 
 				lat="lat", 
 				lon="lon", 
@@ -763,7 +763,7 @@ with _tab_overview:
 				title="Validated Deep-Sea Novel Taxa Discovery Sites"
 			)
 			fig_map.update_layout(
-				mapbox_style="open-street-map", 
+				map_style="open-street-map", 
 				margin=dict(l=0,r=0,t=40,b=0),
 				template="plotly_dark"
 			)
@@ -1278,7 +1278,7 @@ with _tab_deep_sea_map:
 	]
 	
 	# Create bathymetric visualization
-	fig_bathy = px.scatter_mapbox(
+	fig_bathy = px.scatter_map(
 		filtered_data,
 		lat="lat",
 		lon="lon",
@@ -1300,7 +1300,7 @@ with _tab_deep_sea_map:
 	)
 	
 	fig_bathy.update_layout(
-		mapbox_style="open-street-map",
+		map_style="open-street-map",
 		margin=dict(l=0,r=0,t=40,b=0),
 		template="plotly_dark"
 	)
@@ -1712,7 +1712,7 @@ with st.expander("Taxonomic Classification System", expanded=False):
 		"completeness": [78, 89, 73, 58, 41, 86, 69]
 	})
 	
-	fig_coverage = px.scatter_mapbox(
+	fig_coverage = px.scatter_map(
 		coverage_data,
 		lat="lat",
 		lon="lon",
@@ -1727,7 +1727,7 @@ with st.expander("Taxonomic Classification System", expanded=False):
 		title="Reference Database Coverage by Region"
 	)
 	fig_coverage.update_layout(
-		mapbox_style="open-street-map",
+		map_style="open-street-map",
 		margin=dict(l=0,r=0,t=40,b=0),
 		template="plotly_dark"
 	)
@@ -1815,7 +1815,7 @@ with st.expander("Taxonomic Classification System", expanded=False):
 		"evolutionary_significance": [98, 92, 85, 89, 75]
 	})
 	
-	fig_diversity = px.scatter_mapbox(
+	fig_diversity = px.scatter_map(
 		diversity_data,
 		lat="lat",
 		lon="lon",
@@ -1829,7 +1829,7 @@ with st.expander("Taxonomic Classification System", expanded=False):
 		height=400
 	)
 	fig_diversity.update_layout(
-		mapbox_style="open-street-map",
+		map_style="open-street-map",
 		margin=dict(l=0,r=0,t=0,b=0),
 		template="plotly_dark"
 	)
