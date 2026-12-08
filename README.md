@@ -1,5 +1,7 @@
 # MarineTaxaAi
 
+**Live Dashboard:** https://marinetaxa-ai.streamlit.app/
+
 An end-to-end environmental DNA (eDNA) species classification, novelty detection, and model explainability system built with **Python**, **scikit-learn**, **pandas**, **FastAPI**, **Streamlit**, **Pytest**, **Docker**, and **GitHub Actions**.
 
 MarineTaxaAi classifies known marine and aquatic taxa from raw nucleotide sequences (`A/T/C/G`), flags low-confidence reads as candidate novel sequences, groups uncharacterized reads using unsupervised dimensionality reduction and density-based clustering, and surfaces both local and global model explanations alongside biodiversity metrics.

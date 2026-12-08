@@ -31,7 +31,7 @@ jobs:
 
       - name: Run Pytest suite
         run: |
-          pytest -v
+          python -m pytest -v
 
   docker-check:
     runs-on: ubuntu-latest
