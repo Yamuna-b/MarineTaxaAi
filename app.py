@@ -514,6 +514,38 @@ else:
 	)
 
 
+def get_demo_sequences():
+	"""Return representative single-sequence presets for first-time users."""
+	presets = [
+		("Salmo_salar", "Salmo salar (Salmon)", "GCTCCACGCCAGCGAGCCGGGCTTCTTACCCATTTAAAGTTTGAGAATAGGTTGAGATCGTTTCGGCCCCAAGACCTCTAATCATTCGCTTTACCGGATAAAACTGCGTGGCGGGGGTGCGTCGGGTCTGCGAGAGCGCCAGCTATCCTGA"),
+		("Chlorella_vulgaris", "Chlorella vulgaris (Algae)", "ACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGT"),
+		("Vibrio_sp", "Vibrio sp. (Marine Bacteria)", "TGGTGAGTGTCTGCATCTCTGTCATTTTCATGCAAATTAAGATGAAAAATCATAGCAGATCAAATCTAGTGTTGCTGATGCAACCAACACACTTTATTGAGCACCTACTCTGTGCCAGGCCCATGGATTATGGCAGGGAATACGAAAGAGA"),
+	]
+	resolved = []
+	species_col = "species" if "species" in SPECIES_DATA.columns else "label"
+	for target_sp, label, fallback in presets:
+		seq_val = fallback
+		if not SPECIES_DATA.empty and species_col in SPECIES_DATA.columns and "sequence" in SPECIES_DATA.columns:
+			match = SPECIES_DATA[SPECIES_DATA[species_col] == target_sp]
+			if not match.empty:
+				seq_val = str(match.iloc[0]["sequence"])
+		resolved.append((label, seq_val))
+	# Add a low-confidence synthetic/unknown motif so users can also see Novel Taxa flagging
+	resolved.append(("Unknown / Novel Motif", "ACGTACGT" * 18 + "TTGGCCAA" * 6))
+	return resolved
+
+
+def build_sample_batch_sequences(max_rows: int = 16):
+	"""Build a balanced multi-species sample batch from reference data for 1-click demo."""
+	if not SPECIES_DATA.empty and "sequence" in SPECIES_DATA.columns:
+		species_col = "species" if "species" in SPECIES_DATA.columns else "label"
+		if species_col in SPECIES_DATA.columns:
+			sampled = SPECIES_DATA.groupby(species_col, group_keys=False).head(2).head(max_rows)
+			return [str(s) for s in sampled["sequence"].tolist() if str(s).strip()]
+		return [str(s) for s in SPECIES_DATA["sequence"].head(max_rows).tolist() if str(s).strip()]
+	return [seq for _, seq in get_demo_sequences()] * 4
+
+
 # Hero with centered search bar
 st.markdown("<div class='mtx-hero'><div class='mtx-logo'>MarineTaxa.ai</div><div class='mtx-sub'>The AI-Powered Portal for Marine Biodiversity Discovery</div></div>", unsafe_allow_html=True)
 
@@ -523,13 +555,21 @@ with st.container():
 		seq = st.text_input(
 			"Paste DNA/eDNA sequence",
 			value=st.session_state["single_sequence"],
-			placeholder="Paste DNA/eDNA sequence (ATCG only) and press Analyze",
+			placeholder="Paste DNA/eDNA sequence (ATCG only) and press Analyze — or pick a sample below",
 			label_visibility="collapsed",
 		)
 		submitted = st.form_submit_button("Analyze", type="primary")
 		st.session_state["single_sequence"] = seq
 		if submitted:
 			st.session_state["analysis_trigger"] = True
+	st.caption("New to eDNA? Click any sample below to auto-fill a real sequence and run classification:")
+	demo_presets = get_demo_sequences()
+	demo_cols = st.columns(len(demo_presets))
+	for i, (label, sample_seq) in enumerate(demo_presets):
+		if demo_cols[i].button(f"Try {label}", key=f"hero_demo_{i}", use_container_width=True):
+			st.session_state["single_sequence"] = sample_seq
+			st.session_state["analysis_trigger"] = True
+			st.rerun()
 	st.markdown("</div>", unsafe_allow_html=True)
 
 
@@ -699,14 +739,19 @@ with _tab_overview:
 		else:
 			st.warning("⚠️ Using simulated predictions - trained model not found")
 		
-		# Show sample sequences for testing
+		# Show sample sequences for testing (1 distinct sequence per species)
 		if not SPECIES_DATA.empty:
 			st.markdown("### Sample Sequences for Testing")
-			sample_sequences = SPECIES_DATA.head(3)
 			species_col = 'species' if 'species' in SPECIES_DATA.columns else 'label'
-			for idx, row in sample_sequences.iterrows():
-				species_name = row[species_col] if species_col in row else f"Sample {idx+1}"
-				if st.button(f"Try {species_name} sequence", key=f"sample_{idx}"):
+			sample_sequences = (
+				SPECIES_DATA.drop_duplicates(subset=[species_col]).head(4)
+				if species_col in SPECIES_DATA.columns
+				else SPECIES_DATA.head(4)
+			)
+			sample_cols = st.columns(len(sample_sequences))
+			for col_idx, (_, row) in enumerate(sample_sequences.iterrows()):
+				species_name = row[species_col] if species_col in row else f"Sample {col_idx+1}"
+				if sample_cols[col_idx].button(f"Try {species_name}", key=f"sample_{col_idx}", use_container_width=True):
 					st.session_state["single_sequence"] = row['sequence']
 					st.session_state["analysis_trigger"] = True
 					st.rerun()
@@ -825,6 +870,15 @@ with _tab_overview:
 		st.markdown("**Batch Processing Options:**")
 		confidence_threshold = st.slider("Confidence Threshold", 0.5, 0.95, 0.7, 0.05, help="Sequences below this confidence are considered novel")
 		process_batch = st.button("🧬 Process All Files", use_container_width=True)
+		use_sample_batch = st.button("🧪 Run Built-in Sample Batch (No Upload Needed)", use_container_width=True)
+		sample_fasta_str = "\n".join(f">sample_read_{i+1}\n{s}" for i, s in enumerate(build_sample_batch_sequences(16)))
+		st.download_button(
+			"📥 Download Sample FASTA (16 reads)",
+			data=sample_fasta_str.encode("utf-8"),
+			file_name="sample_marine_edna.fasta",
+			mime="text/plain",
+			use_container_width=True,
+		)
 	with up_cols[1]:
 		st.markdown("**Uploaded Files**")
 		if st.session_state["uploaded_files"]:
@@ -858,34 +912,38 @@ with _tab_overview:
 			st.info("No files uploaded yet. Marine eDNA datasets can be large - we support up to 5GB per file!")
 	
 	# Batch processing results
-	if process_batch and st.session_state["uploaded_files"]:
+	if (process_batch and st.session_state["uploaded_files"]) or use_sample_batch:
 		st.markdown("---\n### Batch Processing Results")
 		
 		all_sequences = []
-		processing_status = st.empty()
-		
-		for idx, uploaded_file in enumerate(st.session_state["uploaded_files"]):
-			try:
-				processing_status.info(f"Processing file {idx+1}/{len(st.session_state['uploaded_files'])}: {uploaded_file.name}")
-				
-				# Read file content
-				content = uploaded_file.read().decode('utf-8')
-				
-				# Parse sequences based on file type using cached functions
-				if uploaded_file.name.endswith(('.fa', '.fasta')):
-					sequences = parse_fasta_content(content)
-					all_sequences.extend(sequences)
-					st.success(f"✅ Parsed {len(sequences)} sequences from {uploaded_file.name}")
-				elif uploaded_file.name.endswith(('.fastq', '.fq')):
-					sequences = parse_fastq_content(content)
-					all_sequences.extend(sequences)
-					st.success(f"✅ Parsed {len(sequences)} sequences from {uploaded_file.name}")
-				else:
-					st.warning(f"⚠️ Unsupported file format: {uploaded_file.name}")
-			except Exception as e:
-				st.error(f"❌ Error processing {uploaded_file.name}: {str(e)}")
-		
-		processing_status.empty()
+		if use_sample_batch and not (process_batch and st.session_state["uploaded_files"]):
+			all_sequences = build_sample_batch_sequences(16)
+			st.success(f"✅ Loaded built-in sample batch ({len(all_sequences)} marine & control reads)")
+		else:
+			processing_status = st.empty()
+			
+			for idx, uploaded_file in enumerate(st.session_state["uploaded_files"]):
+				try:
+					processing_status.info(f"Processing file {idx+1}/{len(st.session_state['uploaded_files'])}: {uploaded_file.name}")
+					
+					# Read file content
+					content = uploaded_file.read().decode('utf-8')
+					
+					# Parse sequences based on file type using cached functions
+					if uploaded_file.name.endswith(('.fa', '.fasta')):
+						sequences = parse_fasta_content(content)
+						all_sequences.extend(sequences)
+						st.success(f"✅ Parsed {len(sequences)} sequences from {uploaded_file.name}")
+					elif uploaded_file.name.endswith(('.fastq', '.fq')):
+						sequences = parse_fastq_content(content)
+						all_sequences.extend(sequences)
+						st.success(f"✅ Parsed {len(sequences)} sequences from {uploaded_file.name}")
+					else:
+						st.warning(f"⚠️ Unsupported file format: {uploaded_file.name}")
+				except Exception as e:
+					st.error(f"❌ Error processing {uploaded_file.name}: {str(e)}")
+			
+			processing_status.empty()
 		
 		if all_sequences:
 			st.info(f"Processing {len(all_sequences)} sequences...")
@@ -900,12 +958,14 @@ with _tab_overview:
 						fastq_content += f"@seq_{i+1}\n{seq}\n+\n{'I' * len(seq)}\n"
 					
 					# Run full analysis
+					effective_min_cluster = min(10, max(2, len(all_sequences) // 4))
 					results = full_analysis_from_fastq_bytes(
 						fastq_content.encode(),
 						classifier_pickle_path=DEFAULT_MODEL if os.path.exists(DEFAULT_MODEL) else None,
 						labeled_csv_path=DEFAULT_LABELED if os.path.exists(DEFAULT_LABELED) else None,
 						unknown_threshold=confidence_threshold,
-						k=6
+						k=6,
+						min_cluster_size=effective_min_cluster,
 					)
 					
 					records_df = results["records"]
